@@ -1,4 +1,3 @@
-
 const WebSocket = require('ws');
 const express = require('express');
 const http = require('http');
@@ -23,7 +22,9 @@ const clients = new Set();
 // Event yang digunakan BOOGOR
 const allowedEvents = [
     'booking.created',
+    'booking.updated',
     'booking.cancelled',
+    'booking.status_updated',
     'payment.created',
     'payment.verified',
     'payment.rejected',
@@ -41,6 +42,10 @@ wss.on('connection', (ws) => {
         message: 'Terhubung ke BOOGOR WebSocket Server'
     }));
 
+    ws.on('message', (message) => {
+        console.log('Pesan dari client:', message.toString());
+    });
+
     ws.on('close', () => {
         clients.delete(ws);
         console.log('Client disconnected. Total:', clients.size);
@@ -55,7 +60,8 @@ wss.on('connection', (ws) => {
 app.get('/', (req, res) => {
     res.json({
         success: true,
-        message: 'BOOGOR WebSocket Server is running'
+        message: 'BOOGOR WebSocket Server is running',
+        connectedClients: clients.size
     });
 });
 
@@ -64,9 +70,12 @@ app.post('/notify', (req, res) => {
     const { event, data } = req.body;
 
     if (!event || !allowedEvents.includes(event)) {
+        console.log('Event ditolak:', event);
+
         return res.status(400).json({
             success: false,
-            message: 'Event tidak valid'
+            message: 'Event tidak valid',
+            event
         });
     }
 
@@ -85,7 +94,11 @@ app.post('/notify', (req, res) => {
         }
     });
 
-    console.log(`Event ${event} dikirim ke ${sentCount} client`);
+    console.log('================================');
+    console.log('Event:', event);
+    console.log('Data:', data);
+    console.log('Dikirim ke:', sentCount, 'client');
+    console.log('================================');
 
     res.json({
         success: true,
