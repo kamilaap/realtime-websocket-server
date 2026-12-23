@@ -10,26 +10,33 @@ const server = http.createServer(app);
 app.use(cors());
 app.use(express.json());
 
-// WebSocket Server
 const wss = new WebSocket.Server({
     server,
     path: '/'
 });
 
-// Menyimpan client yang terhubung
 const clients = new Set();
 
-// Event yang digunakan BOOGOR
 const allowedEvents = [
     'booking.created',
+    'booking.updated',
     'booking.cancelled',
+    'booking.deleted',
+
+    'pelanggan.created',
+    'pelanggan.updated',
+    'pelanggan.deleted',
+
     'payment.created',
+    'payment.updated',
     'payment.verified',
     'payment.rejected',
-    'maintenance.updated'
+    'payment.deleted',
+
+    'maintenance.updated',
+    'metode.updated'
 ];
 
-// Ketika client terhubung
 wss.on('connection', (ws) => {
     clients.add(ws);
 
@@ -50,7 +57,6 @@ wss.on('connection', (ws) => {
     });
 });
 
-// Endpoint untuk mengecek server
 app.get('/', (req, res) => {
     res.json({
         success: true,
@@ -58,7 +64,6 @@ app.get('/', (req, res) => {
     });
 });
 
-// Endpoint untuk menerima notifikasi dari PHP
 app.post('/notify', (req, res) => {
     const { event, data } = req.body;
 
@@ -93,7 +98,6 @@ app.post('/notify', (req, res) => {
     });
 });
 
-// Menjalankan server
 const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, () => {
