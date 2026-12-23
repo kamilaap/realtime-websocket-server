@@ -18,6 +18,9 @@ const wss = new WebSocket.Server({
 const clients = new Set();
 
 const allowedEvents = [
+    'pelanggan.created',
+    'pelanggan.updated',
+    'pelanggan.deleted',
     'booking.created',
     'booking.updated',
     'booking.cancelled',
