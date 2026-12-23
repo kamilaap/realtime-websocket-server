@@ -21,6 +21,9 @@ const clients = new Set();
 
 // Event yang digunakan BOOGOR
 const allowedEvents = [
+    'pelanggan.created',
+    'pelanggan.updated',
+    'pelanggan.deleted',
     'booking.created',
     'booking.cancelled',
     'payment.created',
