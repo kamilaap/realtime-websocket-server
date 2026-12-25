@@ -8,27 +8,23 @@ const app = express();
 const server = http.createServer(app);
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '256kb' }));
 
+// WebSocket Server
 const wss = new WebSocket.Server({
     server,
     path: '/'
 });
 
+// Menyimpan client yang terhubung
 const clients = new Set();
 
-const allowedEvents = [
-    'pelanggan.created',
-    'pelanggan.updated',
-    'pelanggan.deleted',
+// Event yang benar-benar dikirim oleh Application Tier (PHP).
+const allowedEvents = new Set([
     'booking.created',
     'booking.updated',
     'booking.cancelled',
     'booking.deleted',
-
-    'pelanggan.created',
-    'pelanggan.updated',
-    'pelanggan.deleted',
 
     'payment.created',
     'payment.updated',
@@ -36,10 +32,34 @@ const allowedEvents = [
     'payment.rejected',
     'payment.deleted',
 
-    'maintenance.updated',
-    'metode.updated'
-];
+    'pelanggan.created',
+    'pelanggan.updated',
+    'pelanggan.deleted',
 
+    'maintenance.created',
+    'maintenance.updated',
+    'maintenance.status_updated',
+    'maintenance.deleted',
+
+    // Legacy event dari service pengelolaan metode pembayaran.
+    'metode.updated'
+]);
+
+const notifySecret = process.env.WS_SECRET || '';
+if (!notifySecret) {
+    console.warn('[BOOGOR][WS] WS_SECRET belum diatur; endpoint /notify berjalan tanpa autentikasi (mode lokal).');
+}
+
+function isAuthorizedNotify(req) {
+    if (!notifySecret) return true; // mode pengembangan lokal saja
+    const supplied = req.get('X-WS-Secret') || '';
+    const expectedBuffer = Buffer.from(notifySecret);
+    const suppliedBuffer = Buffer.from(supplied);
+    return suppliedBuffer.length === expectedBuffer.length
+        && require('crypto').timingSafeEqual(suppliedBuffer, expectedBuffer);
+}
+
+// Ketika client terhubung
 wss.on('connection', (ws) => {
     clients.add(ws);
 
@@ -60,6 +80,7 @@ wss.on('connection', (ws) => {
     });
 });
 
+// Endpoint untuk mengecek server
 app.get('/', (req, res) => {
     res.json({
         success: true,
@@ -67,10 +88,18 @@ app.get('/', (req, res) => {
     });
 });
 
+// Endpoint untuk menerima notifikasi dari PHP
 app.post('/notify', (req, res) => {
-    const { event, data } = req.body;
+    if (!isAuthorizedNotify(req)) {
+        return res.status(401).json({
+            success: false,
+            message: 'Unauthorized notification source'
+        });
+    }
 
-    if (!event || !allowedEvents.includes(event)) {
+    const { event, data } = req.body || {};
+
+    if (typeof event !== 'string' || !allowedEvents.has(event)) {
         return res.status(400).json({
             success: false,
             message: 'Event tidak valid'
@@ -87,8 +116,12 @@ app.post('/notify', (req, res) => {
 
     clients.forEach((client) => {
         if (client.readyState === WebSocket.OPEN) {
-            client.send(message);
-            sentCount++;
+            try {
+                client.send(message);
+                sentCount++;
+            } catch (error) {
+                console.error('[BOOGOR][WS] Gagal mengirim ke client:', error.message);
+            }
         }
     });
 
@@ -101,6 +134,7 @@ app.post('/notify', (req, res) => {
     });
 });
 
+// Menjalankan server
 const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, () => {
